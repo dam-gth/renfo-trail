@@ -21,7 +21,7 @@ export function joints(p) {
   const lat = V3(0, -Math.sin(tilt), Math.cos(tilt));
   const neck = hip.clone().addScaledVector(up, L.torso);
   const head = neck.clone().addScaledVector(up, L.neck + L.head);
-  const J = { hip, neck, head };
+  const J = { hip, neck, head, sh: neck.clone() };
   for (const [side, s, th, kn, ft, ab, ua, el, aa] of [['N', 1, 'tn', 'kn', 'fn', 'abN', 'un', 'en', 'aaN'], ['F', -1, 'tf', 'kf', 'ff', 'abF', 'uf', 'ef', 'aaF']]) {
     const hj = hip.clone().addScaledVector(V3(0, 0, 1), s * L.hipW);
     const knee = hj.clone().addScaledVector(dir(v(p, th), v(p, ab), s), L.thigh);
@@ -114,6 +114,116 @@ function buildProps(g, props, hold, J, roll) {
   else if (hold === 'kb') { const at = J.handN.clone().add(J.handF).multiplyScalar(.5); const b = new THREE.Mesh(new THREE.SphereGeometry(.075, 20, 14), matIron); b.position.copy(at).add(V3(.02, -.1, 0)); b.castShadow = true; g.add(b); const t = new THREE.Mesh(new THREE.TorusGeometry(.05, .012, 10, 20), matIron); t.position.copy(at).add(V3(.02, -.02, 0)); t.rotation.y = Math.PI / 2; g.add(t); }
 }
 
+
+// ---------- Machines (géométrie procédurale, même style que le mannequin) ----------
+const matFrame = new THREE.MeshStandardMaterial({ color: 0x24262e, roughness: .45, metalness: .65 });
+const matPad = new THREE.MeshStandardMaterial({ color: 0x7a3620, roughness: .85, metalness: .05 });
+const matPlate = new THREE.MeshStandardMaterial({ color: 0x3a3d47, roughness: .5, metalness: .4 });
+const mesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; return m; };
+const bar = (a, b, r = .025, mat = matFrame) => { const m = cyl(r, a.distanceTo(b), mat); place(m, a, b); return m; };
+const boxAt = (w, h, d, x, y, z, mat = matFrame, rz = 0) => { const m = mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.z = rz; return m; };
+const roller = (at, len = .42, r = .06) => { const m = mesh(new THREE.CylinderGeometry(r, r, len, 18), matPad); m.rotation.x = Math.PI / 2; m.position.copy(at); return m; };
+function stack(g, x, z, h = 1.0, w = .32) {
+  g.add(boxAt(w, h, .26, x, h / 2, z, matPlate));
+  for (let i = 1; i < 9; i++) g.add(boxAt(w + .01, .012, .27, x, (h / 9) * i, z, matFrame));
+  g.add(boxAt(w + .02, .05, .28, x, h * .35, z, matAccent));
+  for (const dz of [-.1, .1]) g.add(bar(V3(x, 0, z + dz), V3(x, h + .35, z + dz), .012));
+  g.add(boxAt(w + .16, .05, .4, x, h + .37, z, matFrame));
+}
+const mid = (a, b) => a.clone().add(b).multiplyScalar(.5);
+const MACHINES = {
+  // Presse horizontale : siège incliné, plateau qui suit les pieds, rails.
+  'leg-press': {
+    build(g, J, pose) {
+      const tor = (pose.tor || 0) * D, hip = J.hip;
+      g.add(boxAt(2.1, .06, .9, hip.x + .55, .03, 0));
+      g.add(boxAt(.55, .07, .52, hip.x + .06, hip.y - .1, 0, matPad));
+      g.add(boxAt(.4, hip.y - .14, .3, hip.x + .06, (hip.y - .14) / 2, 0));
+      const up = V3(Math.sin(tor), Math.cos(tor), 0), c = hip.clone().addScaledVector(up, .36).add(V3(-.14 * Math.cos(tor), .14 * Math.sin(tor), 0));
+      g.add(boxAt(.07, .78, .52, c.x, c.y, 0, matPad, -tor));
+      for (const dz of [-.33, .33]) { g.add(bar(V3(hip.x + .3, .12, dz), V3(hip.x + 1.55, .12, dz), .03)); g.add(bar(V3(hip.x + .3, .12, dz), V3(hip.x + .3, .62, dz), .03)); }
+      for (const dz of [-.3, .3]) g.add(bar(V3(hip.x - .05, hip.y, dz), V3(hip.x - .05, hip.y + .22, dz), .018));
+    },
+    update(g, J) {
+      const a = mid(J.ankN, J.ankF), k = mid(J.kneeN, J.kneeF), d = a.clone().sub(k).normalize();
+      const c = a.clone().addScaledVector(d, .14).add(V3(0, .04, 0));
+      const p = boxAt(.06, .9, .9, c.x, c.y, c.z, matPlate, Math.atan2(d.y, d.x) - Math.PI / 2 + Math.PI / 2); p.rotation.z = Math.atan2(d.y, d.x); g.add(p);
+      for (const dz of [-.45, .45]) { const w = mesh(new THREE.CylinderGeometry(.19, .19, .04, 24), matPlate); w.rotation.x = Math.PI / 2; w.position.set(c.x + .08, c.y, dz); g.add(w); }
+      for (const dz of [-.33, .33]) g.add(bar(V3(c.x, .12, dz), V3(c.x - .2, .12, dz), .035, matPlate));
+    },
+  },
+  // Leg extension : siège, pivot au genou, rouleau devant les chevilles, charge derrière.
+  'leg-extension': {
+    build(g, J) {
+      const hip = J.hip;
+      g.add(boxAt(.5, .07, .52, hip.x + .08, hip.y - .1, 0, matPad));
+      g.add(boxAt(.07, .62, .5, hip.x - .2, hip.y + .26, 0, matPad, .08));
+      for (const dz of [-.22, .22]) { g.add(bar(V3(hip.x - .05, .03, dz), V3(hip.x - .05, hip.y - .12, dz), .03)); g.add(bar(V3(hip.x + .25, .03, dz), V3(hip.x + .25, hip.y - .12, dz), .03)); }
+      g.add(boxAt(1.1, .05, .7, hip.x - .1, .025, 0));
+      for (const s of [-1, 1]) g.add(bar(J.hip.clone().add(V3(.05, .12, .3 * s)), J.hip.clone().add(V3(.25, .12, .3 * s)), .016));
+      stack(g, hip.x - .8, 0, 1.0);
+      g.add(bar(V3(hip.x - .8, 1.25, 0), V3(hip.x - .1, 1.25, 0), .03)); g.add(bar(V3(hip.x - .1, 1.25, 0), V3(hip.x - .1, .03, 0), .03));
+    },
+    update(g, J) {
+      const k = mid(J.kneeN, J.kneeF), a = mid(J.ankN, J.ankF), d = a.clone().sub(k).normalize(), pad = a.clone().addScaledVector(d, .06).add(V3(.04, 0, 0));
+      g.add(roller(pad, .46)); g.add(bar(k.clone().add(V3(.06, 0, 0)), pad, .022)); g.add(bar(k.clone().add(V3(.06, 0, -.3)), k.clone().add(V3(.06, 0, .3)), .03));
+    },
+  },
+  // Leg curl allongé : banc, rouleau derrière les chevilles, pivot au genou, charge à la tête.
+  'leg-curl': {
+    build(g, J) {
+      const hip = J.hip, top = hip.y - .12;
+      g.add(boxAt(1.45, .09, .48, hip.x - .05, top, 0, matPad));
+      g.add(boxAt(.4, .07, .44, hip.x + .55, top + .04, 0, matPad, -.12));
+      for (const dx of [-.6, .5]) for (const dz of [-.18, .18]) g.add(bar(V3(hip.x + dx, .03, dz), V3(hip.x + dx, top - .05, dz), .03));
+      g.add(boxAt(1.5, .05, .6, hip.x - .05, .025, 0));
+      for (const s of [-1, 1]) g.add(bar(V3(hip.x + .75, top - .05, .22 * s), V3(hip.x + .95, top - .35, .22 * s), .016));
+      stack(g, hip.x + 1.35, 0, .9);
+    },
+    update(g, J) {
+      const k = mid(J.kneeN, J.kneeF), a = mid(J.ankN, J.ankF), d = a.clone().sub(k).normalize(), pad = a.clone().addScaledVector(d, .07);
+      g.add(roller(pad, .46)); g.add(bar(k.clone().add(V3(0, -.02, 0)), pad, .022)); g.add(bar(k.clone().add(V3(0, -.02, -.3)), k.clone().add(V3(0, -.02, .3)), .03));
+    },
+  },
+  // Poulie basse : colonne avec charge, câble vers la cheville éloignée.
+  cable: {
+    build(g, J) {
+      const z = .95;
+      g.add(boxAt(.14, 2.1, .14, 0, 1.05, z)); g.add(boxAt(.9, .05, .5, 0, .025, z)); g.add(boxAt(.14, .08, .5, 0, 2.12, z));
+      stack(g, -.32, z, 1.0, .3);
+      const pul = mesh(new THREE.CylinderGeometry(.06, .06, .05, 20), matPlate); pul.rotation.z = Math.PI / 2; pul.position.set(.1, .14, z - .1); g.add(pul);
+      g.add(bar(V3(0, .9, z - .08), V3(0, 1.3, z - .08), .02));
+    },
+    update(g, J) {
+      const A = V3(.1, .14, .85), B = J.ankF.clone().add(V3(0, .05, 0));
+      g.add(bar(A, B, .011, matAccent));
+      const cuff = mesh(new THREE.TorusGeometry(.075, .018, 10, 24), matPad); cuff.position.copy(B); cuff.rotation.x = Math.PI / 2; g.add(cuff);
+    },
+  },
+  // Mollets debout : cadre derrière, coussins sur les épaules, marche sous les pieds, charge.
+  calf: {
+    build(g, J) {
+      const x = -.42;
+      for (const dz of [-.32, .32]) g.add(bar(V3(x, .03, dz), V3(x, 2.05, dz), .035));
+      g.add(boxAt(.1, .08, .74, x, 2.08, 0)); g.add(boxAt(.8, .05, .9, x + .1, .025, 0));
+      stack(g, x - .35, 0, 1.0, .3);
+    },
+    update(g, J) {
+      const up = J.neck.clone().sub(J.hip).normalize();
+      for (const sh of [J.shN, J.shF]) { const c = sh.clone().addScaledVector(up, .09); g.add(boxAt(.26, .1, .13, c.x, c.y, c.z, matPad)); }
+      const c = mid(J.shN, J.shF).addScaledVector(up, .1), piv = V3(-.42, 2.0, 0);
+      g.add(bar(c.clone().add(V3(0, 0, -.2)), c.clone().add(V3(0, 0, .2)), .025)); g.add(bar(piv, c, .028));
+      for (const s of [-1, 1]) g.add(bar(c.clone().add(V3(0, 0, .2 * s)), c.clone().add(V3(.25, .1, .2 * s)), .016));
+    },
+  },
+};
+function makeMachine(scene, kind, J0, pose0) {
+  const def = MACHINES[kind]; if (!def) return null;
+  const st = new THREE.Group(), dyn = new THREE.Group(); scene.add(st); scene.add(dyn);
+  def.build(st, J0, pose0);
+  return { update(J) { while (dyn.children.length) dyn.remove(dyn.children[0]); def.update(dyn, J); }, dispose() { scene.remove(st); scene.remove(dyn); } };
+}
+
 function makeScene(alpha = true) {
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3540, .85));
@@ -139,6 +249,7 @@ function frame(J) { let min = V3(Infinity, Infinity, Infinity), max = V3(-Infini
 export function mount(el, anim, opts = {}) {
   const canvas = document.createElement('canvas'); canvas.className = 'c3d'; el.querySelectorAll('canvas.c3d').forEach(c => c.remove()); el.prepend(canvas);
   const scene = makeScene(true), fig = createFigure(scene), pg = propsGroup(scene);
+  const pose0 = RIG.interpolate(anim.frames, 0), mach = anim.machine ? makeMachine(scene, anim.machine, joints(pose0), pose0) : null;
   const cam = new THREE.PerspectiveCamera(30, 1, .1, 40);
   let w = el.clientWidth || 300, h = el.clientHeight || 300; const r = makeRenderer(canvas, w, h); cam.aspect = w / h; cam.updateProjectionMatrix();
   const ro = new ResizeObserver(() => { w = el.clientWidth; h = el.clientHeight; if (w && h) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); } }); ro.observe(el);
@@ -151,8 +262,8 @@ export function mount(el, anim, opts = {}) {
   function tick(now) {
     if (!running) return;
     const t = (now - t0) / 1000;
-    const pose = RIG.interpolate(anim.frames, t); const J = joints(pose); fig.apply(J); buildProps(pg, anim.props, anim.hold, J, pose.roll);
-    const fr = frame(J); target.lerp(V3(fr.c.x, Math.max(.45, fr.c.y), fr.c.z), .06); dist += ((opts.dist || 1) * Math.max(2.6, fr.ext * 2.1 + 1.1) - dist) * .06;
+    const pose = RIG.interpolate(anim.frames, t); const J = joints(pose); fig.apply(J); buildProps(pg, anim.props, anim.hold, J, pose.roll); if (mach) mach.update(J);
+    const fr = frame(J); target.lerp(V3(fr.c.x, Math.max(.45, fr.c.y), fr.c.z), .06); dist += ((opts.dist || 1) * Math.max(2.6, fr.ext * 2.1 + 1.1) * (mach ? 1.45 : 1) - dist) * .06;
     if (!dragging) idle += 1 / 60; const sway = dragging ? 0 : Math.sin(t * .35) * 7;
     const A = (az + dAz + sway) * D, E = (elv + dEl) * D;
     cam.position.set(target.x + dist * Math.cos(E) * Math.sin(A), target.y + dist * Math.sin(E), target.z + dist * Math.cos(E) * Math.cos(A)); cam.lookAt(target);
@@ -170,9 +281,10 @@ export function thumb(anim, key) {
   const { r, scene, fig, pg, cam, canvas } = thumbCtx;
   const f = anim.frames; const t = f.length > 1 ? f[0].d + f[1].d * .999 : f[0].d * .999;
   const pose = RIG.interpolate(f, t); const J = joints(pose); fig.apply(J); buildProps(pg, anim.props, anim.hold, J, pose.roll);
-  const fr = frame(J); const view = VIEWS[anim.view || 'tq']; const dist = Math.max(2.6, fr.ext * 2.1 + 1.1), A = view.az * D, E = view.el * D;
+  const mach = anim.machine ? makeMachine(scene, anim.machine, J, pose) : null; if (mach) mach.update(J);
+  const fr = frame(J); const view = VIEWS[anim.view || 'tq']; const dist = Math.max(2.6, fr.ext * 2.1 + 1.1) * (mach ? 1.45 : 1), A = view.az * D, E = view.el * D;
   const target = V3(fr.c.x, Math.max(.45, fr.c.y), fr.c.z);
   cam.position.set(target.x + dist * Math.cos(E) * Math.sin(A), target.y + dist * Math.sin(E), target.z + dist * Math.cos(E) * Math.cos(A)); cam.lookAt(target);
-  r.render(scene, cam); const url = canvas.toDataURL('image/png'); thumbCache.set(key, url); return url;
+  r.render(scene, cam); if (mach) mach.dispose(); const url = canvas.toDataURL('image/png'); thumbCache.set(key, url); return url;
 }
 window.RIG3D = { mount, thumb, joints };

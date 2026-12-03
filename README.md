@@ -13,11 +13,11 @@ Publié sur GitHub Pages : https://dam-gth.github.io/renfo-trail/ (dépôt `dam-
 ## Fichiers
 
 - `index.html`, `style.css` : coquille et styles (thème clair/sombre automatique, safe areas iPhone).
-- `rig3d.js` + `vendor/three.module.min.js` : mannequin 3D (capsules, ombres, orbite au doigt). Une pose = angles en degrés (voir l'en-tête du fichier) ; la figure est posée automatiquement sur le sol. `rig.js` garde l'interpolation des poses et une version SVG 2D (page `_debug.html`).
+- `rig3d.js` + `vendor/three.module.min.js` : mannequin 3D (capsules, ombres, orbite au doigt) et machines en géométrie procédurale (`MACHINES` : presse, leg curl, leg extension, poulie basse, mollets debout ; `anim.machine` dans le catalogue). Aucun modèle glTF libre de machine de musculation n'a été trouvé en ligne (Poly Pizza, Sketchfab, itch.io : haltères et bancs seulement, ou FBX/payant), d'où ce choix. Une pose = angles en degrés (voir l'en-tête du fichier) ; la figure est posée automatiquement sur le sol. `rig.js` garde l'interpolation des poses et une version SVG 2D (page `_debug.html`).
 - `exercises.js` : catalogue des exercices (`EXERCISES`) et références (`REFS`).
 - `app.js` : générateur de séance (`SLOTS` = blocs par type de séance, `EXTRA` = blocs de complément, `REHAB` pour la rééducation), vues, lecteur.
 - `sw.js`, `manifest.webmanifest`, icônes : installation sur l'écran d'accueil et cache hors ligne.
-- `_debug.html` : grille de toutes les animations (`?w=240&only=id1,id2`), non publiée.
+- `_debug.html` (SVG 2D) et `_debug3d.html` (3D) : grilles de toutes les animations (`?w=380&only=id1,id2`).
 
 ## Tester en local
 
